@@ -16,6 +16,7 @@
 # Extra files
 quickglance.md
 REPORT.md
+/Paper
 
 # Experiment outputs 
 /Experiments/output_E_1/*

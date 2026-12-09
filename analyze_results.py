@@ -54,13 +54,15 @@ matplotlib.rcParams.update({
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-HUMAN_SCORE    = 16.62
-HUMAN_WORDS    = 338.1
-HUMAN_R1_W     = 150.0
-HUMAN_R2_W     = 100.0
-HUMAN_R3_W     = 70.0
-HUMAN_COMPRESS = HUMAN_R3_W / HUMAN_R1_W   # ≈ 0.467
-RANDOM_SCORE   = 9.0
+HUMAN_SCORE          = 16.62   # Imai et al. (2025), 50-game sample
+HUMAN_WORDS          = 338.1   # Imai et al. (2025), 50-game sample (rounds 1–3)
+HUMAN_R1_W           = 122.7   # PhotoBook human logs (Data/logs, N=2502)
+HUMAN_R2_W           = 105.5   # PhotoBook human logs (Data/logs, N=2502)
+HUMAN_R3_W           = 93.8    # PhotoBook human logs (Data/logs, N=2502)
+HUMAN_COMPRESS_RATIO = HUMAN_R3_W / HUMAN_R1_W   # 0.765 (ratio of means, -23.5%)
+HUMAN_COMPRESS       = 0.807   # Mean per-game R3/R1 across Data/logs (N=2502)
+HUMAN_CRATE_PCT      = 80.1    # % of PhotoBook dialogues (N=2502) with R3 < R1
+RANDOM_SCORE         = 9.0
 N_BOOTSTRAP    = 10_000
 ALPHA          = 0.05
 
@@ -307,7 +309,7 @@ def analyse_e1(e1_dir: str) -> tuple[dict, str]:
         f"{HUMAN_WORDS:>8.0f} "
         f"{HUMAN_COMPRESS:>10.3f} "
         f"{'—':>18} "
-        f"{'~100':>8} "
+        f"{HUMAN_CRATE_PCT:>8.1f} "
         f"{'↓low':>8} "
         f"{'—':>10}"
     )
@@ -391,7 +393,7 @@ def analyse_e2(e2_dir: str) -> tuple[dict, str]:
         )
     lines.append(
         f"{'Human':<20} {HUMAN_SCORE:>10.2f} {'—':>18} {HUMAN_WORDS:>8.0f} "
-        f"{HUMAN_COMPRESS:>10.3f} {'—':>18} {'~100':>8} {'—':>10}"
+        f"{HUMAN_COMPRESS:>10.3f} {'—':>18} {HUMAN_CRATE_PCT:>8.1f} {'—':>10}"
     )
 
     # Per-round word breakdown
@@ -402,7 +404,7 @@ def analyse_e2(e2_dir: str) -> tuple[dict, str]:
         s = summaries[c]
         r1w = s['r1_words'] or 1
         lines.append(f"{c:<20} {s['r1_words']:>10.1f} {s['r2_words']:>10.1f} {s['r3_words']:>10.1f} {s['r3_words']/r1w:>8.3f}")
-    lines.append(f"{'Human':<20} {HUMAN_R1_W:>10.1f} {HUMAN_R2_W:>10.1f} {HUMAN_R3_W:>10.1f} {HUMAN_COMPRESS:>8.3f}")
+    lines.append(f"{'Human':<20} {HUMAN_R1_W:>10.1f} {HUMAN_R2_W:>10.1f} {HUMAN_R3_W:>10.1f} {HUMAN_COMPRESS_RATIO:>8.3f}")
 
     # Statistical tests (only if both conditions present)
     if "no_summary" in gms_by_cond and "oracle_summary" in gms_by_cond:
@@ -499,7 +501,7 @@ def analyse_e3(e3_dir: str) -> tuple[dict, str]:
         )
     lines.append(
         f"{'Human':>12} {HUMAN_SCORE:>10.2f} {'—':>18} {HUMAN_WORDS:>8.0f} "
-        f"{HUMAN_COMPRESS:>10.3f} {'—':>18} {'~100':>8} {'≈−0.3':>10} {'—':>10}"
+        f"{HUMAN_COMPRESS:>10.3f} {'—':>18} {HUMAN_CRATE_PCT:>8.1f} {'—':>10} {'—':>10}"
     )
 
     # Per-round word breakdown
@@ -570,9 +572,9 @@ def findings_summary(e1_sum, e2_sum, e3_sum) -> str:
             f"  no_summary   compression: {ns['avg_compression']:.3f}",
             f"  oracle       compression: {orc['avg_compression']:.3f}  (Δ = {orc['avg_compression']-ns['avg_compression']:+.3f})",
             f"  Human        compression: {HUMAN_COMPRESS:.3f}",
-            f"  Gap closed by oracle    : {(1 - (orc['avg_compression']-HUMAN_COMPRESS)/(ns['avg_compression']-HUMAN_COMPRESS))*100:.0f}% of gap remains",
-            "  Verdict: Memory scaffolding partially helps (~15 pp drop) but",
-            "           does NOT recover pact formation. Structural failure confirmed.",
+            f"  Gap closed by oracle    : {(1 - (orc['avg_compression']-HUMAN_COMPRESS)/(ns['avg_compression']-HUMAN_COMPRESS))*100:.0f}% of R3/R1 ratio gap (via early termination; adherence 0.8%, words 638 vs 338)",
+            "  Verdict: Memory scaffolding lowers R3/R1 mainly by ending rounds sooner,",
+            "           with 0.8% summary adherence and ~2x human total words.",
         ]
     lines += [
         "",
@@ -816,7 +818,6 @@ def plot_e3(summaries: dict, e3_agg: dict, out_path: str):
     xb = range(len(budgeted))
     bars = ax.bar(xb, ud, color=bud_cols, edgecolor="white")
     ax.axhline(0,   color="black",         lw=1.0)
-    ax.axhline(-0.3, color=PALETTE["human"], ls="--", lw=1.2, label="Human-like (≈−0.3)")
     for bar, v in zip(bars, ud):
         if not np.isnan(v):
             va = "bottom" if v >= 0 else "top"
@@ -824,7 +825,7 @@ def plot_e3(summaries: dict, e3_agg: dict, out_path: str):
                     f"{v:+.3f}", ha="center", va=va, fontsize=9, fontweight="bold")
     ax.set_title("Budget Util-Drop (R3−R1)\n≈0 → no pact formation (structural failure)")
     ax.set_xticks(xb); ax.set_xticklabels(bud_xl, fontsize=8)
-    ax.set_ylabel("Util-Drop (neg = pact)"); ax.set_ylim(-0.4, 0.1); ax.legend(fontsize=8)
+    ax.set_ylabel("Util-Drop (neg = pact)"); ax.set_ylim(-0.1, 0.1)
 
     plt.tight_layout()
     plt.savefig(out_path, dpi=150, bbox_inches="tight")
